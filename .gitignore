@@ -1,4 +1,13 @@
-#Dans les projets Terraform, on ignore généralement tous les fichiers de variables sensibles :
-# Fichiers de variables Terraform
+# Provider AWS (binaire lourd, retéléchargeable via terraform init)
+.terraform/
+
+# Fichiers de state (contiennent IPs, IDs, données sensibles en clair)
+terraform.tfstate
+terraform.tfstate.backup
+
+# Fichiers de variables (contiennent vos IPs, clés, secrets)
 *.tfvars
 *.tfvars.json
+
+# Fichier de lock (peut être commité, mais optionnel)
+# .terraform.lock.hcl
