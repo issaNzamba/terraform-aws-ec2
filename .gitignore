@@ -1,0 +1,4 @@
+#Dans les projets Terraform, on ignore généralement tous les fichiers de variables sensibles :
+# Fichiers de variables Terraform
+*.tfvars
+*.tfvars.json
