@@ -20,7 +20,23 @@ provider "aws" {
 
 # ─── Data Sources ────────────────────────────────────────────
 
-# Récupère l'AMI Amazon Linux 2023 la plus récente automatiquement
+# AMI Ubuntu 24.04 LTS (par défaut)
+data "aws_ami" "ubuntu" {
+  most_recent = true
+  owners      = ["099720109477"] # Canonical (éditeur officiel Ubuntu)
+
+  filter {
+    name   = "name"
+    values = ["ubuntu/images/hvm-ssd-gp3/ubuntu-noble-24.04-amd64-server-*"]
+  }
+
+  filter {
+    name   = "virtualization-type"
+    values = ["hvm"]
+  }
+}
+
+# AMI Amazon Linux 2023 (optionnel)
 data "aws_ami" "amazon_linux" {
   most_recent = true
   owners      = ["amazon"]
@@ -39,9 +55,8 @@ data "aws_ami" "amazon_linux" {
 # ─── Security Group ──────────────────────────────────────────
 resource "aws_security_group" "ec2_sg" {
   name        = "${var.instance_name}-sg"
-  description = "Security group pour l'instance EC2 ${var.instance_name}"
+  description = "Security group pour instance EC2 ${var.instance_name}"
 
-  # SSH
   ingress {
     description = "SSH"
     from_port   = 22
@@ -50,7 +65,6 @@ resource "aws_security_group" "ec2_sg" {
     cidr_blocks = var.allowed_ssh_cidr
   }
 
-  # HTTP (optionnel)
   dynamic "ingress" {
     for_each = var.enable_http ? [1] : []
     content {
@@ -62,7 +76,6 @@ resource "aws_security_group" "ec2_sg" {
     }
   }
 
-  # HTTPS (optionnel)
   dynamic "ingress" {
     for_each = var.enable_https ? [1] : []
     content {
@@ -87,25 +100,23 @@ resource "aws_security_group" "ec2_sg" {
   })
 }
 
-# ─── Key Pair (optionnel) ────────────────────────────────────
-resource "aws_key_pair" "ec2_key" {
-  count      = var.public_key_path != "" ? 1 : 0
-  key_name   = "${var.instance_name}-key"
-  public_key = file(var.public_key_path)
+# ─── Instance EC2 ────────────────────────────────────────────
+locals {
+  # Sélectionne l'AMI selon l'OS choisi
+  selected_ami = var.custom_ami != "" ? var.custom_ami : (
+    var.os_type == "ubuntu" ? data.aws_ami.ubuntu.id : data.aws_ami.amazon_linux.id
+  )
 
-  tags = merge(var.common_tags, {
-    Name = "${var.instance_name}-key"
-  })
+  # Sélectionne l'utilisateur SSH selon l'OS choisi
+  ssh_user = var.os_type == "ubuntu" ? "ubuntu" : "ec2-user"
 }
 
-# ─── Instance EC2 ────────────────────────────────────────────
 resource "aws_instance" "main" {
-  ami                    = var.custom_ami != "" ? var.custom_ami : data.aws_ami.amazon_linux.id
+  ami                    = local.selected_ami
   instance_type          = var.instance_type
-  key_name               = var.public_key_path != "" ? aws_key_pair.ec2_key[0].key_name : null
+  key_name               = var.key_name
   vpc_security_group_ids = [aws_security_group.ec2_sg.id]
 
-  # Stockage racine
   root_block_device {
     volume_type           = var.root_volume_type
     volume_size           = var.root_volume_size
@@ -117,22 +128,23 @@ resource "aws_instance" "main" {
     })
   }
 
-  # Script de démarrage (User Data)
   user_data = var.user_data_script != "" ? var.user_data_script : <<-EOF
     #!/bin/bash
-    dnf update -y
-    echo "Instance ${var.instance_name} démarrée avec succès !" > /tmp/startup.log
+    apt-get update -y
+    apt-get install -y nginx
+    systemctl enable --now nginx
+    echo "<h1>Hello depuis Terraform - Ubuntu !</h1>" > /var/www/html/index.html
   EOF
 
-  # Empêche la destruction accidentelle en production
   lifecycle {
-    prevent_destroy = false   # Mettre à true en production !
-    ignore_changes  = [ami]   # Ignore les mises à jour d'AMI automatiques
+    prevent_destroy = false
+    ignore_changes  = [ami]
   }
 
   tags = merge(var.common_tags, {
     Name        = var.instance_name
     Environment = var.environment
+    OS          = var.os_type
   })
 }
 
