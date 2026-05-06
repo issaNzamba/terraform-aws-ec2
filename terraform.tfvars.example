@@ -1,0 +1,37 @@
+# ============================================================
+# terraform.tfvars.example — Exemple de configuration
+# ============================================================
+# Copiez ce fichier : cp terraform.tfvars.example terraform.tfvars
+# Puis remplissez vos propres valeurs dans terraform.tfvars
+# Ne commitez JAMAIS terraform.tfvars sur Git !
+# ============================================================
+
+aws_region    = "eu-west-3"
+instance_name = "mon-serveur-web"
+instance_type = "t3.micro"
+environment   = "dev"
+
+# OS : "ubuntu" (par defaut) ou "amazon-linux"
+os_type = "ubuntu"
+
+# Stockage
+root_volume_size = 20
+root_volume_type = "gp3"
+
+# Reseau — Remplacer VOTRE_IP par votre IP publique (curl ifconfig.me)
+allowed_ssh_cidr  = ["VOTRE_IP/32"]
+enable_http       = true
+enable_https      = true
+assign_elastic_ip = false
+
+# Cle .pem creee via AWS CLI
+# aws ec2 create-key-pair --key-name nom-de-votre-cle --query "KeyMaterial" --output text > ~/.ssh/nom-de-votre-cle.pem
+key_name = "nom-de-votre-cle"
+
+# Tags communs
+common_tags = {
+  ManagedBy   = "Terraform"
+  Project     = "Mon-Projet"
+  Owner       = "votre-nom"
+  Environment = "dev"
+}

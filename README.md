@@ -4,13 +4,17 @@
 
 ```
 .
-├── main.tf                 # Ressources AWS (EC2, Security Group, EIP)
-├── variables.tf            # Déclaration de toutes les variables
-├── outputs.tf              # Informations affichées après apply
-├── terraform.tfvars        # Vos valeurs personnalisées
-├── .gitignore              # Fichiers exclus de Git
-└── README.md               # Ce guide
+├── main.tf                  # Ressources AWS (EC2, Security Group, EIP)
+├── variables.tf             # Déclaration de toutes les variables
+├── outputs.tf               # Informations affichées après apply
+├── terraform.tfvars.example # Exemple de configuration (sans données sensibles)
+├── .gitignore               # Fichiers exclus de Git
+└── README.md                # Ce guide
 ```
+
+> ⚠️ Le fichier `terraform.tfvars` n'est **pas inclus** dans ce dépôt car il
+> contient des données sensibles (IP, nom de clé, région...).
+> Créez le vôtre en vous basant sur `terraform.tfvars.example`.
 
 ---
 
@@ -32,12 +36,12 @@
 ```bash
 # Créer la clé sur AWS et la télécharger localement
 aws ec2 create-key-pair \
-  --key-name ec2-dev-key \
+  --key-name nom-de-votre-cle \
   --query "KeyMaterial" \
-  --output text > ~/.ssh/ec2-dev-key.pem
+  --output text > ~/.ssh/nom-de-votre-cle.pem
 
 # Sécuriser le fichier (obligatoire pour SSH)
-chmod 400 ~/.ssh/ec2-dev-key.pem
+chmod 400 ~/.ssh/nom-de-votre-cle.pem
 ```
 
 > ⚠️ Ne jamais commiter le fichier `.pem` sur Git.
@@ -46,10 +50,16 @@ chmod 400 ~/.ssh/ec2-dev-key.pem
 
 ## ⚙️ Configuration — terraform.tfvars
 
-Adaptez les valeurs à votre projet :
+Copiez le fichier exemple et remplissez vos propres valeurs :
+
+```bash
+cp terraform.tfvars.example terraform.tfvars
+```
+
+Puis éditez `terraform.tfvars` :
 
 ```hcl
-aws_region    = "eu-west-3"       # Région AWS (Paris)
+aws_region    = "eu-west-3"            # Région AWS (Paris)
 instance_name = "mon-serveur-web"
 instance_type = "t3.micro"
 environment   = "dev"
@@ -58,13 +68,21 @@ environment   = "dev"
 os_type = "ubuntu"
 
 # Réseau
-allowed_ssh_cidr  = ["VOTRE_IP/32"]  # Remplacer par votre IP publique
+allowed_ssh_cidr  = ["VOTRE_IP/32"]   # Remplacer par votre IP publique
 enable_http       = true
 enable_https      = true
 assign_elastic_ip = false
 
 # Clé .pem créée via AWS CLI
-key_name = "ec2-dev-key"
+key_name = "nom-de-votre-cle"
+
+# Tags communs
+common_tags = {
+  ManagedBy   = "Terraform"
+  Project     = "Mon-Projet"
+  Owner       = "votre-nom"
+  Environment = "dev"
+}
 ```
 
 ### Trouver votre IP publique :
@@ -102,7 +120,7 @@ Après le déploiement, Terraform affiche les outputs :
 instance_id         = "i-0a26c397e2634c9ea"
 instance_public_ip  = "35.180.101.196"
 os_type             = "ubuntu"
-ssh_command         = "ssh -i ~/.ssh/ec2-dev-key.pem ubuntu@35.180.101.196"
+ssh_command         = "ssh -i ~/.ssh/nom-de-votre-cle.pem ubuntu@35.180.101.196"
 ```
 
 ---
@@ -111,7 +129,7 @@ ssh_command         = "ssh -i ~/.ssh/ec2-dev-key.pem ubuntu@35.180.101.196"
 
 Utilisez directement la commande affichée dans les outputs :
 ```bash
-ssh -i ~/.ssh/ec2-dev-key.pem ubuntu@<instance_public_ip>
+ssh -i ~/.ssh/nom-de-votre-cle.pem ubuntu@<instance_public_ip>
 ```
 
 Ou ajoutez une entrée dans `~/.ssh/config` pour simplifier :
@@ -119,7 +137,7 @@ Ou ajoutez une entrée dans `~/.ssh/config` pour simplifier :
 Host mon-ec2-terraform
     HostName <instance_public_ip>
     User ubuntu
-    IdentityFile ~/.ssh/ec2-dev-key.pem
+    IdentityFile ~/.ssh/nom-de-votre-cle.pem
     IdentitiesOnly yes
     ServerAliveInterval 60
 ```
@@ -167,19 +185,26 @@ aws_region = "eu-west-1"   # Irlande
 
 ---
 
-## 🔒 Sécurité — .gitignore
+## 🔒 Sécurité
 
-Les fichiers suivants sont exclus de Git :
+### Fichiers exclus de Git (.gitignore)
 
 ```gitignore
-.terraform/             # Binaire provider AWS (674 MB, retéléchargeable)
-terraform.tfstate       # State (contient données sensibles en clair)
+.terraform/              # Binaire provider AWS (674 MB, retéléchargeable via terraform init)
+terraform.tfstate        # State (contient toutes les données de l'infra en clair)
 terraform.tfstate.backup
-*.tfvars                # Variables (contiennent IPs et secrets)
+terraform.tfvars         # Variables sensibles (IP, clés, région...)
+*.tfvars
 ```
 
-> ⚠️ Ne jamais commiter `terraform.tfstate` — il contient toutes les informations
-> de votre infrastructure en clair (IPs, IDs, Security Groups...).
+### Pourquoi ces fichiers sont sensibles ?
+
+| Fichier | Risque |
+|---|---|
+| `terraform.tfstate` | Contient IPs, IDs, Security Groups en clair |
+| `terraform.tfvars` | Contient votre IP personnelle et le nom de vos clés |
+| `.terraform/` | Binaire de 674 MB inutile à versionner |
+| `*.pem` | Clé privée SSH — accès direct à vos serveurs |
 
 ---
 
@@ -200,6 +225,6 @@ terraform state list   # Lister les ressources gérées
 Si vous utilisez plusieurs comptes GitHub, configurez l'identité localement :
 
 ```bash
-git config --local user.name  "issaNzamba"
+git config --local user.name  "votre-pseudo-github"
 git config --local user.email "votre-email@example.com"
 ```
